@@ -50,20 +50,13 @@ inputs are rejected by format or stamp checks; this run alone does not exercise 
 cryptographic paths.
 
 The second target changes one ciphertext-body byte and recomputes the stamp before calling
-`Cell::open`, so the altered envelope reaches the seal check. Each case prints its rejection
-reason; the target fails if the input opens or is rejected at the stamp. The stamp search is
-deliberately expensive, so measure a case first and adjust `-runs` or `-timeout` as needed:
+`Cell::open`, so the altered envelope reaches the seal check. Every case must fail specifically
+at the seal; the target fails if the input opens or is rejected at another stage. It does not print
+per-case output, avoiding stderr overhead during fuzzing. The stamp search is deliberately
+expensive, so measure a case first and adjust `-runs` or `-timeout` as needed:
 
 ```sh
 rustup run nightly cargo fuzz run cell_open_restamped -- -runs=100 -timeout=60 -print_final_stats=1
-```
-
-Each restamped run logs its rejection reason to stderr. Capture and count them with:
-
-```sh
-rustup run nightly cargo fuzz run cell_open_restamped -- -runs=100 -timeout=60 -print_final_stats=1 \
-  2> /tmp/cell_open_restamped.log
-grep -c '^seal$' /tmp/cell_open_restamped.log
 ```
 
 Before submitting a contribution, run the project checks as well:
@@ -75,5 +68,5 @@ target/release/sarmal selftest
 ```
 
 For the contribution report, record each command, actual elapsed duration, libFuzzer execution
-count, and the per-case rejection reasons. Do not treat random-input rejection at the stamp as
-coverage of seal, AES-GCM, ML-KEM, or padding behavior.
+count, and whether every restamped case reached the expected seal rejection. Do not treat
+random-input rejection at the stamp as coverage of seal, AES-GCM, ML-KEM, or padding behavior.

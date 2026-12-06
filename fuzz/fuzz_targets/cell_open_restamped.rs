@@ -23,6 +23,8 @@ fuzz_target!(|selector: &[u8]| {
     let error = common::cell()
         .open(&restamped)
         .expect_err("restamped ciphertext mutation unexpectedly opened");
-    assert_ne!(error, "stamp", "restamped input was rejected at the stamp");
-    eprintln!("{error}");
+    assert_eq!(
+        error, "seal",
+        "restamped mutation failed at an unexpected stage"
+    );
 });
