@@ -9,13 +9,13 @@ description = "Sarmal v1: an experimental envelope cipher. Unreviewed; do not pr
 publish = false
 
 [dependencies]
-sha2 = "0.10"
-sha3 = "0.10"
-aes-gcm = "0.10"
-hmac = "0.12"
-hkdf = "0.12"
+sha2 = "0.11"
+shake = "0.1"
+aes-gcm = "0.11"
+hmac = "0.13"
+hkdf = "0.13"
 hex = "0.4"
-x25519-dalek = { version = "2", features = ["static_secrets"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
 ml-kem = "0.3.4"
 
 [build-dependencies]
