@@ -1,4 +1,5 @@
-//! sarmal selftest | sarmal attack | sarmal vectors [check <file>]
+//! sarmal selftest | sarmal attack | sarmal vectors | sarmal challenge make|solve ...
+mod challenge;
 use aes_gcm::{aead::{Aead, KeyInit}, Aes256Gcm, Nonce};
 use sarmal::*;
 use std::time::Instant;
@@ -87,6 +88,14 @@ fn selftest() -> ! {
     let mut seen = [0u32; 6];
     for i in 0..600u32 { let mut g = [0u8; 32]; g[..4].copy_from_slice(&i.to_le_bytes()); let o = u64::from_le_bytes(derive(&derive(&g, "test"), "order")[..8].try_into().unwrap()); seen[(o % 6) as usize] += 1; }
     t.check(&format!("the six room orders are evenly used: {:?} in 600 trials", seen), seen.iter().all(|&n| n > 60 && n < 140));
+    {
+        let (mut c2, msg) = (Cell::new(), b"challenge round trip".to_vec());
+        let card2 = c2.open_epoch(1, random32(), None);
+        let (env2, g2) = lock_with(&msg, &card2, &StaticSecret::from(random32()), [3u8; 16], random32()).unwrap();
+        let hint = challenge::hide(&g2, 4);
+        let found = (0..16u64).find(|&x| open_with(&env2, &mut Locks::from_genome(&challenge::fill(&hint, 4, x))).ok().as_deref() == Some(msg.as_slice()));
+        t.check("challenge: hiding 4 genome bits, exactly one of the 16 guesses opens the envelope", found.is_some() && (0..16u64).filter(|&x| open_with(&env2, &mut Locks::from_genome(&challenge::fill(&hint, 4, x))).is_ok()).count() == 1);
+    }
     match std::fs::read_to_string("vectors.json") {
         Ok(file) => t.check("vectors.json matches what this build computes", file.trim() == vectors().trim()),
         Err(_) => println!("  (vectors.json not found in the current directory; skipped)"),
@@ -232,6 +241,11 @@ fn main() {
         Some("selftest") => selftest(),
         Some("attack") => attack(),
         Some("vectors") => print!("{}", vectors()),
-        _ => { eprintln!("usage: sarmal selftest | sarmal attack | sarmal vectors"); std::process::exit(2) }
+        Some("challenge") => {
+            let args: Vec<String> = std::env::args().skip(3).collect();
+            let r = match std::env::args().nth(2).as_deref() { Some("make") => challenge::make(&args), Some("solve") => challenge::solve(&args), _ => Err("usage: sarmal challenge make <bits> <message-file> <out.json> | sarmal challenge solve <challenge.json> [threads]".into()) };
+            if let Err(e) = r { eprintln!("{e}"); std::process::exit(1) }
+        }
+        _ => { eprintln!("usage: sarmal selftest | sarmal attack | sarmal vectors | sarmal challenge make|solve"); std::process::exit(2) }
     }
 }
