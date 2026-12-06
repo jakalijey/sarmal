@@ -1,0 +1,29 @@
+[package]
+name = "sarmal-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sarmal = { path = ".." }
+
+[[bin]]
+name = "cell_open"
+path = "fuzz_targets/cell_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cell_open_restamped"
+path = "fuzz_targets/cell_open_restamped.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]
