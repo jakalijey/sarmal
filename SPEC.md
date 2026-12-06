@@ -119,7 +119,21 @@ Claimed and measured by `sarmal attack` (numbers from one laptop, 2026-12-06):
 
 ### AArch64 check (2026-12-06)
 
-Measured on an Apple M1 running macOS 26.7.1 (build 25G309), with rustc 1.98.1 (`aarch64-apple-darwin`): `cargo build --release` passed; `cargo test --release --locked` passed all 15 tests; `sarmal selftest` passed all 18 checks; and `sarmal attack` passed all 9 checks. The attack run measured one genome guess at 0.42 s.
+Measured on an Apple M1 running macOS 26.7.1 (build 25G309), with rustc 1.98.1 (`aarch64-apple-darwin`). `cargo build --release` passed; `cargo test --release --locked` passed 15 tests. `sarmal selftest` passed 18 checks (lock 1.05 s, open 0.45 s; 1,266-byte envelope for a 60-byte message).
+
+| AArch64 attack measurement | Result |
+|---|---|
+| Stream statistics (16,384 bytes) | one-bit ratio 0.5004; byte chi-square 265; neighbour correlation 0.0039; 1,593 bytes/s |
+| One genome bit changes the stream | 50.8%, 50.1%, 49.8%, 50.3%, 49.6% |
+| Room B changes for a one-bit message change | 52.1% of output bits; inverse recovered the message |
+| Two stolen room keys | no message part read in 3 of 3 combinations |
+| Reused genome and salt | 1 of 64 bytes differed |
+| Cost to test a genome guess | 0.44 s through the machine; AES guess 0.29 microseconds; 1,488,130 times dearer |
+| Search knowing all but 20 genome bits | 1,048,576 cheap guesses failed in 2.3 s; machine search estimated at 63 hours on average |
+| Broken key agreements | X25519 alone: not opened; ML-KEM alone: not opened; both: opened; both with a hand strand: not opened |
+| Junk-envelope flood | 20,000 unstamped envelopes rejected in 0.01 s; 0 passed the stamp; stamping cost 0.78 s, rejecting a stamped forgery cost 0.44 s |
+
+`sarmal attack`: 9 checks passed, 0 failed.
 
 Not claimed: security proofs of any kind; resistance when both X25519 and ML-KEM fall and no hand strand is used; any protection once a genome or an undeleted epoch secret is stolen; side-channel resistance of this implementation. The statistics above are a coarse filter, not evidence of strength.
 
