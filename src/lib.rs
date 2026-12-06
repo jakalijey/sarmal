@@ -174,7 +174,7 @@ impl Locks {
 }
 
 fn shake(parts: &[&[u8]], n: usize) -> Vec<u8> {
-    use sha3::{digest::{ExtendableOutput, Update, XofReader}, Shake256};
+    use shake::{ExtendableOutput, Shake256, Update, XofReader};
     let mut h = Shake256::default();
     for p in parts { h.update(p); }
     let mut out = vec![0u8; n];
@@ -205,14 +205,14 @@ pub fn machine_stream(machine: &mut Machine, n: usize) -> Vec<u8> {
     out
 }
 pub fn seal_of(key: &[u8; 32], data: &[u8]) -> [u8; 32] {
-    use hmac::{Hmac, Mac};
-    let mut m = <Hmac<Sha256> as Mac>::new_from_slice(key).unwrap();
+    use hmac::{Hmac, KeyInit, Mac};
+    let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(key).unwrap();
     m.update(data);
     m.finalize().into_bytes().into()
 }
 pub fn seal_holds(key: &[u8; 32], data: &[u8], expected: &[u8]) -> bool {
-    use hmac::{Hmac, Mac};
-    let mut m = <Hmac<Sha256> as Mac>::new_from_slice(key).unwrap();
+    use hmac::{Hmac, KeyInit, Mac};
+    let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(key).unwrap();
     m.update(data);
     m.verify_slice(expected).is_ok()        // constant-time comparison
 }
@@ -246,14 +246,14 @@ pub fn unpad(v: Vec<u8>) -> Result<Vec<u8>, &'static str> {
 }
 fn room_lock(room: Room, k: &mut Locks, mut v: Vec<u8>) -> Vec<u8> {
     match room {
-        Room::A => Aes256Gcm::new_from_slice(&k.a).unwrap().encrypt(Nonce::from_slice(&k.nonce), v.as_slice()).expect("aes"),
+        Room::A => Aes256Gcm::new_from_slice(&k.a).unwrap().encrypt(&Nonce::from(k.nonce), v.as_slice()).expect("aes"),
         Room::B => room_b(&k.b, v, false),
         Room::C => { let s = machine_stream(&mut k.machine, v.len()); xor(&mut v, &s); v }
     }
 }
 fn room_open(room: Room, k: &mut Locks, mut v: Vec<u8>) -> Result<Vec<u8>, &'static str> {
     match room {
-        Room::A => Aes256Gcm::new_from_slice(&k.a).unwrap().decrypt(Nonce::from_slice(&k.nonce), v.as_slice()).map_err(|_| "room-a"),
+        Room::A => Aes256Gcm::new_from_slice(&k.a).unwrap().decrypt(&Nonce::from(k.nonce), v.as_slice()).map_err(|_| "room-a"),
         Room::B => Ok(room_b(&k.b, v, true)),
         Room::C => { let s = machine_stream(&mut k.machine, v.len()); xor(&mut v, &s); Ok(v) }
     }

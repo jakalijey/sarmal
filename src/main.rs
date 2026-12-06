@@ -165,7 +165,7 @@ fn attack() -> ! {
     let c = Instant::now();
     let rounds = 200_000u32;
     let mut acc = 0u8;
-    for i in 0..rounds { let mut k = [0u8; 32]; k[..4].copy_from_slice(&i.to_le_bytes()); acc ^= Aes256Gcm::new_from_slice(&k).unwrap().encrypt(Nonce::from_slice(&[0u8; 12]), &[0u8; 32][..]).unwrap()[0]; }
+    for i in 0..rounds { let mut k = [0u8; 32]; k[..4].copy_from_slice(&i.to_le_bytes()); acc ^= Aes256Gcm::new_from_slice(&k).unwrap().encrypt(&Nonce::from([0u8; 12]), &[0u8; 32][..]).unwrap()[0]; }
     std::hint::black_box(acc);
     let aes = c.elapsed().as_secs_f64() / rounds as f64;
     t.check(&format!("one guess through the machine {:.2} s; one AES guess {:.2} microseconds: about {:.0} times dearer", rx, aes * 1e6, rx / aes), rx / aes > 1000.0);
