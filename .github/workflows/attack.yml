@@ -1,0 +1,23 @@
+name: attack
+
+# The attacks we tried on our own design, once a week and on demand. Takes a few minutes and
+# about 800 MB of memory.
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  attack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build
+        run: cargo build --release --locked
+      - name: Attack
+        run: target/release/sarmal attack
