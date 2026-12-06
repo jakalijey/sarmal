@@ -35,6 +35,7 @@ cargo build --release
 target/release/sarmal selftest     # lock/open tests
 target/release/sarmal attack       # the attacks we tried on our own design
 target/release/sarmal vectors      # prints the test vectors (same as vectors.json)
+target/release/sarmal challenge solve <challenge.json>   # open a published challenge envelope
 ```
 
 ## What we know is open

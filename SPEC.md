@@ -92,6 +92,16 @@ Ending an epoch deletes its X25519 secret and its ML-KEM seed. A one-time card i
 - **Introduction:** each common acquaintance sends both parties the same fresh 32 bytes in envelopes protected by the hand strands they already share. The parts are sorted bytewise, concatenated, and the new strand is `HKDF-SHA256(salt = "sarmal-v2|introduction", ikm = parts, info = "hand-strand")`. It leaks only if all introducers collude.
 - **Gates:** Shamir secret sharing over GF(2^8) with the polynomial x^8 + x^4 + x^3 + x + 1, applied per byte; share `x` runs from 1 to the number of shares.
 
+## Challenge files
+
+A challenge is an envelope published together with its genome, the lowest `bits` bits of which are set to zero (bit 0 of byte 0 first). Opening it means trying every value of the hidden bits, building a machine for each guess and checking the seal. The recipient's keys are discarded right after locking, so the creator cannot open it either.
+
+```
+{ "format": "sarmal-challenge-v1", "bits": <1..256>, "genome_hint": "<32 bytes hex>", "envelope": "<hex>" }
+```
+
+`sarmal challenge make <bits> <message-file> <out.json>` writes one (the message is read from a file and never printed); `sarmal challenge solve <file> [threads]` searches up to 64 hidden bits. Measured on one laptop with 16 threads: a 10-bit challenge opened after 192 guesses in 43.8 s, about 4.4 guesses per second for the whole machine (each thread needs its own 256 MB).
+
 ## What is claimed, what is not
 
 Claimed and measured by `sarmal attack` (numbers from one laptop, 2026-12-06):
