@@ -1,0 +1,25 @@
+[package]
+name = "sarmal"
+version = "0.1.0"
+edition = "2021"
+authors = ["jakalijey"]
+repository = "https://github.com/jakalijey/sarmal"
+homepage = "https://sarmal.dev"
+description = "Sarmal v1: an experimental envelope cipher. Unreviewed; do not protect real secrets with it."
+publish = false
+
+[dependencies]
+sha2 = "0.10"
+sha3 = "0.10"
+aes-gcm = "0.10"
+hmac = "0.12"
+hkdf = "0.12"
+hex = "0.4"
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+ml-kem = "0.3.4"
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+opt-level = 3
