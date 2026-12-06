@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report privately
+    url: https://github.com/jakalijey/sarmal/security/advisories/new
+    about: Tell us about a weakness before it is public.
