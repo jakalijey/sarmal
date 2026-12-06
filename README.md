@@ -29,6 +29,7 @@ The exact construction is in [SPEC.md](SPEC.md). Envelopes are about 1.3 KB; loc
 ## Build and run
 
 Rust (1.87 or newer) and a C/C++ compiler are needed. RandomX is compiled from `third_party/RandomX` (BSD-3-Clause, by tevador).
+Builds are supported on x86_64 (including MSVC) and AArch64. AArch64 requires a non-MSVC toolchain and ARMv8 Crypto Extensions.
 
 ```
 cargo build --release
