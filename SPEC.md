@@ -117,6 +117,10 @@ Claimed and measured by `sarmal attack` (numbers from one laptop, 2026-12-06):
 | Breaking one key agreement is not enough | X25519 broken: not opened · ML-KEM broken: not opened · both broken: opened · both broken with a hand strand: not opened |
 | Junk is rejected before the machine | 20,000 envelopes in 0.02 s; stamping costs a sender 0.56 s, rejecting a stamped forgery costs the recipient 0.41 s |
 
+### AArch64 check (2026-12-06)
+
+Measured on an Apple M1 running macOS 26.7.1 (build 25G309), with rustc 1.98.1 (`aarch64-apple-darwin`): `cargo build --release` passed; `cargo test --release --locked` passed all 15 tests; `sarmal selftest` passed all 18 checks; and `sarmal attack` passed all 9 checks. The attack run measured one genome guess at 0.42 s.
+
 Not claimed: security proofs of any kind; resistance when both X25519 and ML-KEM fall and no hand strand is used; any protection once a genome or an undeleted epoch secret is stolen; side-channel resistance of this implementation. The statistics above are a coarse filter, not evidence of strength.
 
 ML-KEM rests on lattice problems. In December 2026 Anthropic published machine-checked proofs of new quantum algorithms for lattice problems (github.com/anthropics/formal-math, `lattices/`); the repository states they are not practical for the parameters of ML-KEM. That is the reason ML-KEM is used here alongside X25519 and never alone.
