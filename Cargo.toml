@@ -15,7 +15,7 @@ aes-gcm = "0.10"
 hmac = "0.12"
 hkdf = "0.12"
 hex = "0.4"
-x25519-dalek = { version = "2", features = ["static_secrets"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
 ml-kem = "0.3.4"
 
 [build-dependencies]
