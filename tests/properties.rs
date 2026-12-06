@@ -218,7 +218,8 @@ fn locking_twice_differs() {
 #[test]
 fn lock_with_is_deterministic() {
     let (_, card) = new_recipient();
-    let (e, salt, pq) = (random32(), [7u8; 16], random32());
+    let (e, pq) = (random32(), random32());
+    let salt: [u8; 16] = random32()[..16].try_into().unwrap();
     let a = lock_with(b"fixed", &card, &StaticSecret::from(e), salt, pq).unwrap();
     let b = lock_with(b"fixed", &card, &StaticSecret::from(e), salt, pq).unwrap();
     assert_eq!(a, b);
