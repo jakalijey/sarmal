@@ -1,0 +1,6 @@
+{
+  "name": "Sarmal",
+  "image": "mcr.microsoft.com/devcontainers/rust:1",
+  "postCreateCommand": "cargo build --release",
+  "hostRequirements": { "memory": "4gb" }
+}

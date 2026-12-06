@@ -1,0 +1,49 @@
+name: experiments
+
+# Makes a small challenge envelope and opens it by search, then runs the property tests and the
+# selftest. The challenge file and the solver's output are kept as a downloadable artifact.
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      bits:
+        description: "Hidden genome bits of the challenge (1 to 12)"
+        default: "8"
+
+permissions:
+  contents: read
+
+jobs:
+  challenge:
+    runs-on: ubuntu-latest
+    env:
+      BITS: ${{ github.event.inputs.bits || '8' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Build
+        run: cargo build --release --locked
+      - name: Check the input
+        run: |
+          case "$BITS" in
+            [1-9]|1[0-2]) ;;
+            *) echo "bits must be from 1 to 12"; exit 1 ;;
+          esac
+      - name: Make a challenge
+        run: |
+          mkdir -p out
+          echo "experiment run ${{ github.run_id }}" > out/message.txt
+          target/release/sarmal challenge make "$BITS" out/message.txt out/challenge.json
+          rm out/message.txt
+      - name: Open it by search
+        run: target/release/sarmal challenge solve out/challenge.json | tee out/solve.txt
+      - name: Property tests and selftest
+        run: |
+          cargo test --release --locked 2>&1 | tee out/tests.txt
+          target/release/sarmal selftest | tee out/selftest.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experiment-${{ github.run_id }}
+          path: out/
