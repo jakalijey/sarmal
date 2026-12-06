@@ -38,6 +38,12 @@ target/release/sarmal vectors      # prints the test vectors (same as vectors.js
 target/release/sarmal challenge solve <challenge.json>   # open a published challenge envelope
 ```
 
+## Try it yourself
+
+- **In the browser:** [open Sarmal in a Codespace](https://codespaces.new/jakalijey/sarmal). The container builds Sarmal on start; then run `cargo test --release`, `target/release/sarmal selftest` or `target/release/sarmal attack`.
+- **On GitHub:** the [experiments](../../actions/workflows/experiments.yml) workflow makes a small challenge envelope every week, opens it by search and keeps the files as an artifact. The [attack](../../actions/workflows/attack.yml) workflow runs our attacks every week. Each run's log is public.
+- **Your own attack:** a challenge file holds an envelope and its genome with the lowest bits hidden (see SPEC.md, "Challenge files"). Opening one without searching all hidden values is a break; tell us how.
+
 ## What we know is open
 
 1. **Only the authors have attacked it.** Passing our own attacks means we found no hole, not that there is none.
