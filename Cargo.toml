@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 sha2 = "0.10"
-sha3 = "0.10"
+sha3 = "0.12"
 aes-gcm = "0.10"
 hmac = "0.12"
 hkdf = "0.12"
