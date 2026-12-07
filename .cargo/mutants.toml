@@ -2,3 +2,5 @@
 # Only the library is mutated; the tests need the release profile because they build RandomX machines.
 examine_globs = ["src/lib.rs"]
 additional_cargo_args = ["--release"]
+# Equivalent mutant: one extra block is produced and then cut off again, so the output is the same.
+exclude_re = ["replace < with <= in machine_stream"]
