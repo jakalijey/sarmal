@@ -221,9 +221,7 @@ fn rejections_happen_at_the_right_step() {
 
 /// `open_with` is public and `sarmal challenge solve` calls it on a file after checking only the
 /// stamp. It must reject short input instead of panicking.
-/// Ignored until the length check lands in `open_with` (reported to the crypto core).
 #[test]
-#[ignore = "open_with panics on input shorter than STAMP + SEAL; un-ignore once it checks the length"]
 fn open_with_rejects_short_input() {
     let mut locks = Locks::from_genome(&[0; 32]);
     for n in [0usize, 7, 8, 20, 39, 40, 100] {
