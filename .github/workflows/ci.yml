@@ -29,3 +29,6 @@ jobs:
         run: cargo test --release --locked
       - name: Selftest (also checks vectors.json)
         run: target/release/sarmal selftest
+      - name: Cross-check (independent Python implementation of SPEC.md, standard library only)
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 tools/crosscheck.py
