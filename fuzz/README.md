@@ -1,6 +1,6 @@
 # Fuzzing the envelope reader
 
-The two `cargo-fuzz` targets are isolated in this crate and do not run as part of `cargo test`.
+The three `cargo-fuzz` targets are isolated in this crate and do not run as part of `cargo test`.
 `libfuzzer-sys` is needed for the libFuzzer engine and is confined to this crate; the root
 `Cargo.toml` and `Cargo.lock` are unchanged.
 
@@ -57,6 +57,14 @@ expensive, so measure a case first and adjust `-runs` or `-timeout` as needed:
 
 ```sh
 rustup run nightly cargo fuzz run cell_open_restamped -- -runs=100 -timeout=60 -print_final_stats=1
+```
+
+The third target, `header_restamped`, does the same to one header byte (never the version byte).
+It expects the stage that must refuse the change: `no-epoch-key` for the epoch number,
+`no-hand-strand` for flag bit 0, and the seal for every other byte, the ML-KEM ciphertext included:
+
+```sh
+rustup run nightly cargo fuzz run header_restamped -- -runs=100 -timeout=60 -print_final_stats=1
 ```
 
 Before submitting a contribution, run the project checks as well:

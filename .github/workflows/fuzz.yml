@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [cell_open, cell_open_restamped]
+        target: [cell_open, cell_open_restamped, header_restamped]
     steps:
       - uses: actions/checkout@v7
       - name: Rust nightly
