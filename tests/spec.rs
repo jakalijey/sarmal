@@ -5,7 +5,7 @@
 
 use hkdf::Hkdf;
 use sarmal::*;
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use x25519_dalek::{PublicKey, StaticSecret};
 
 // ---- helpers ---------------------------------------------------------------------------------
@@ -161,10 +161,21 @@ fn envelope_size_and_header_offsets() {
             "ephemeral key"
         );
         assert_eq!(&e[42..58], &[4; 16], "salt");
+        let (ct, _) = pq_encapsulate(&card.epoch_pq, &[8; 32]).unwrap();
+        assert_eq!(&e[58..HEADER], ct.as_slice(), "ML-KEM ciphertext");
     }
     assert_eq!(HEADER, 1146);
-    let (e, _) = fixed_lock(b"x", &card);
+    let (e, g) = fixed_lock(b"x", &card);
     assert_eq!(e.len(), 1266, "SPEC: a 1-byte message gives 1266 bytes");
+    // The last 40 bytes are the seal over everything before it, then the stamp.
+    let seal_at = e.len() - STAMP - SEAL;
+    let seal_key = Locks::from_genome(&g).seal;
+    assert_eq!(
+        &e[seal_at..e.len() - STAMP],
+        &seal_of(&seal_key, &e[..seal_at]),
+        "seal"
+    );
+    assert!(stamp_holds(&e), "stamp");
 }
 
 // ---- rejections, in the order of SPEC "Opening" ---------------------------------------------
@@ -234,6 +245,21 @@ fn stamp_is_the_smallest_counter() {
     let stamped = stamp(body.clone());
     assert!(stamp_holds(&stamped));
     let c = u64::from_le_bytes(stamped[stamped.len() - STAMP..].try_into().unwrap());
+    // Recomputed from the SPEC text, not with the crate's own hash.
+    let h: [u8; 32] = Sha256::new()
+        .chain_update(b"sarmal-v2|stamp")
+        .chain_update(Sha256::digest(&body))
+        .chain_update(c.to_le_bytes())
+        .finalize()
+        .into();
+    let mut zeros = 0;
+    for byte in h {
+        zeros += byte.leading_zeros();
+        if byte != 0 {
+            break;
+        }
+    }
+    assert!(zeros >= 23, "SPEC hash has only {zeros} leading zero bits");
     for n in 0..c {
         let mut t = body.clone();
         t.extend(n.to_le_bytes());
@@ -302,6 +328,9 @@ fn ending_one_epoch_leaves_the_others() {
     let c2 = cell.open_epoch(2, [5; 32], None);
     let (e1, e2) = (lock(b"one", &c1).unwrap(), lock(b"two", &c2).unwrap());
     cell.end_epoch(1);
+    assert!(!cell.epochs.contains_key(&1), "X25519 secret kept");
+    assert!(!cell.pq.contains_key(&1), "ML-KEM seed kept");
+    assert!(cell.epochs.contains_key(&2) && cell.pq.contains_key(&2));
     assert_eq!(cell.open(&e1), Err("no-epoch-key"));
     assert_eq!(cell.open(&e2).unwrap(), b"two");
 }
@@ -318,11 +347,15 @@ fn one_time_card_lifetime() {
     let forged = restamp(good.clone(), |e| e[HEADER] ^= 1);
     assert!(cell.open_and_destroy(&forged).is_err());
     assert!(
-        cell.epochs.contains_key(&card.epoch),
+        cell.epochs.contains_key(&card.epoch) && cell.pq.contains_key(&card.epoch),
         "a forged envelope deleted the key"
     );
 
     assert_eq!(cell.open_and_destroy(&good).unwrap(), b"once");
+    assert!(
+        !cell.epochs.contains_key(&card.epoch) && !cell.pq.contains_key(&card.epoch),
+        "secrets kept after open"
+    );
     assert_eq!(
         cell.open(&good),
         Err("no-epoch-key"),

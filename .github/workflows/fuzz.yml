@@ -24,7 +24,10 @@ jobs:
       - name: cargo-fuzz
         run: cargo install cargo-fuzz --version 0.13.2 --locked
       - name: Fuzz ${{ matrix.target }}
-        run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=600
+        run: |
+          mkdir -p fuzz/corpus/${{ matrix.target }}
+          seeds=fuzz/seeds/${{ matrix.target }}; [ -d "$seeds" ] || seeds=
+          cargo fuzz run ${{ matrix.target }} fuzz/corpus/${{ matrix.target }} $seeds -- -max_total_time=600
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
