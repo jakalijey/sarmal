@@ -1,0 +1,58 @@
+name: sanitize
+
+# Memory checks, once a week and on demand.
+#  - AddressSanitizer: the whole test suite and the selftest, with both the Rust code and the
+#    RandomX C/C++ code instrumented. It watches the unsafe binding in src/randomx.rs: the
+#    256 MB cache, the virtual machine, and their release when a machine is dropped.
+#  - Miri: the pure-Rust tests that never build a machine (Miri cannot call into C).
+on:
+  schedule:
+    - cron: "0 3 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  address-sanitizer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+      # The same compiler family for C/C++ and Rust, so that one sanitizer runtime serves both.
+      CC: clang
+      CXX: clang++
+      CFLAGS: -fsanitize=address -fno-omit-frame-pointer -g
+      CXXFLAGS: -fsanitize=address -fno-omit-frame-pointer -g
+      RUSTFLAGS: -Zsanitizer=address
+      RUSTDOCFLAGS: -Zsanitizer=address
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust nightly
+        run: rustup toolchain install nightly --profile minimal && rustup default nightly
+      # --target keeps the sanitizer out of build scripts, which run on the host.
+      - name: Tests under AddressSanitizer
+        run: cargo test --release --locked --target "$TARGET"
+      - name: Selftest under AddressSanitizer
+        run: |
+          cargo build --release --locked --target "$TARGET"
+          "target/$TARGET/release/sarmal" selftest
+
+  miri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The tests read tools/crosscheck_vectors.json; Miri blocks file access unless told otherwise.
+      MIRIFLAGS: -Zmiri-disable-isolation
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust nightly with Miri
+        run: rustup toolchain install nightly --profile minimal --component miri,rust-src && rustup default nightly
+      # Only tests that never build a RandomX machine and do not loop thousands of times:
+      # Miri is an interpreter and far slower than a normal run.
+      - name: Pad and Room B against the fixed inputs
+        run: cargo miri test --locked --test crosscheck
+      - name: Room B against the SPEC text; the order table
+        run: cargo miri test --locked --test rooms -- room_b the_order_table
+      - name: Genome binding and introductions
+        run: cargo miri test --locked --test spec -- genome_binds_every_input introduction_matches_spec
