@@ -5,7 +5,7 @@ edition = "2021"
 authors = ["jakalijey"]
 repository = "https://github.com/jakalijey/sarmal"
 homepage = "https://sarmal.dev"
-description = "Sarmal v1: an experimental envelope cipher. Unreviewed; do not protect real secrets with it."
+description = "Sarmal v2: an experimental envelope cipher. Unreviewed; do not protect real secrets with it."
 publish = false
 
 [dependencies]

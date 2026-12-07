@@ -35,6 +35,8 @@ genome    = HKDF-SHA256(salt = context,
                         info = "sarmal-v2|genome" || SHA-256(header) || recipient)
 ```
 
+Bits 1 to 7 of the flag byte have no meaning; a sender writes them as zero. On opening they are not checked on their own. The whole header is hashed into the genome, so an envelope with any of them set is refused at the seal (`tests/tamper.rs`). **Open point:** whether to refuse them before the machine is built.
+
 Strands 2 and 3 belong to the epoch and die with it. The genome cannot be computed without both a broken X25519 **and** a broken ML-KEM, or the hand strand when one is used.
 
 ## Machine and keys
@@ -57,8 +59,10 @@ padded = LE32(length) || message || zero bytes up to a multiple of 64 (at least 
 body   = the three rooms applied to `padded` in the order given above
 ```
 
+On opening, the code reads `LE32(length)` and returns that many bytes; it fails (`padding`) only if the length does not fit in what follows. It does not check that the padding bytes are zero: a change to them is caught by the seal, not by the padding rule. **Open point:** whether the padding bytes should be checked.
+
 - **Room A:** AES-256-GCM with `key_a`, `nonce_a`, no associated data. Output is ciphertext followed by the 16-byte tag.
-- **Room B:** a 4-round Feistel network over the whole input of `n` bytes, split into `L` (first `n/2` bytes, rounded down) and `R`. For round `r` = 0..3: if `r` is even, `L ^= SHAKE256("sarmal-v2|room-b" || key_b || r || R)` truncated to `|L|`; if odd, `R ^= SHAKE256("sarmal-v2|room-b" || key_b || r || L)` truncated to `|R|`. The inverse runs the rounds 3..0.
+- **Room B:** a 4-round Feistel network over the whole input of `n` bytes, split into `L` (first `n/2` bytes, rounded down) and `R`. For round `r` = 0..3, written as one byte: if `r` is even, `L ^= SHAKE256("sarmal-v2|room-b" || key_b || r || R)` truncated to `|L|`; if odd, `R ^= SHAKE256("sarmal-v2|room-b" || key_b || r || L)` truncated to `|R|`. The inverse runs the rounds 3..0.
 - **Room C:** XOR with a stream whose 32-byte block `i` is `machine.hash("sarmal-v2|room-c" || LE64(i))`.
 
 ## Envelope
@@ -72,19 +76,25 @@ stamp = LE64(counter): the smallest counter such that
         has at least 23 leading zero bits
 ```
 
-An envelope carrying a 1-byte message is 1266 bytes.
+An envelope carrying a 1-byte message is 1266 bytes; no sender produces a shorter one, because Room A adds its 16-byte tag to at least 64 padded bytes.
+
+The length check on opening is looser: it accepts 1250 bytes or more (header + 64 + seal + stamp). What happens to an envelope of 1250 to 1265 bytes that carries a valid stamp and seal is not specified here. **Open point:** whether the minimum should be 1266.
 
 ## Opening
 
-1. Check length and version, then the stamp. Junk is rejected here, before any machine is built.
-2. Look up the epoch's X25519 secret and ML-KEM seed; without them the envelope cannot be opened (`no-epoch-key`).
+1. Check length and version (`format`), then the stamp (`stamp`). Junk is rejected here, before any machine is built.
+2. Look up the epoch's X25519 secret and ML-KEM seed; without them the envelope cannot be opened (`no-epoch-key`). The epoch's context must be known too (`no-context`), and if flag bit 0 is set the recipient must hold a hand strand (`no-hand-strand`).
 3. Recompute s1, s2, s3 (ML-KEM rejects implicitly: a wrong ciphertext yields an unrelated key), the recipient hash and the genome.
-4. Build the machine, derive the keys, check the seal in constant time.
-5. Undo the rooms in reverse order, then remove the padding.
+4. Build the machine, derive the keys, check the seal in constant time (`seal`).
+5. Undo the rooms in reverse order (`room-a` if the AES-GCM tag fails), then remove the padding (`padding`).
+
+The names in brackets are the errors the code returns at each step. Locking fails only with `pq-public-key`, when the card's ML-KEM key is not a valid 1184-byte key.
 
 ## Lifetime, one-time envelopes
 
-Ending an epoch deletes its X25519 secret and its ML-KEM seed. A one-time card is an epoch used for a single envelope (identifier with the top bit set); `open_and_destroy` deletes its secrets right after a successful open.
+Ending an epoch deletes its X25519 secret and its ML-KEM seed. A one-time card is an epoch used for a single envelope (identifier with the top bit set); `open_and_destroy` deletes its secrets right after a successful open; a failed open deletes nothing.
+
+In this implementation "deletes" means that the two secrets are removed from the cell's tables. Two limits follow from the code as it is today. The ML-KEM seed is a plain byte array and is not overwritten in memory when it is removed. And `with_hand_strand` returns a new cell that holds its own copies of every epoch secret, so ending an epoch on one cell leaves the copies in the others: the caller has to end it on each. **Open point:** wiping the secrets and sharing them between such cells.
 
 ## Hand strand, introductions, gates
 
@@ -100,7 +110,7 @@ A challenge is an envelope published together with its genome, the lowest `bits`
 { "format": "sarmal-challenge-v1", "bits": <1..256>, "genome_hint": "<32 bytes hex>", "envelope": "<hex>" }
 ```
 
-`sarmal challenge make <bits> <message-file> <out.json>` writes one (the message is read from a file and never printed); `sarmal challenge solve <file> [threads]` searches up to 64 hidden bits. Measured on one laptop with 16 threads: a 10-bit challenge opened after 192 guesses in 43.8 s, about 4.4 guesses per second for the whole machine (each thread needs its own 256 MB).
+`sarmal challenge make <bits> <message-file> <out.json>` writes one (the message is read from a file and never printed); `sarmal challenge solve <file> [threads]` searches up to 64 hidden bits. `make` refuses `bits` outside 1 to 256; `solve` also accepts a file with `"bits": 0` and tries the hint as it stands (**open point:** whether it should refuse it). Measured on one laptop with 16 threads: a 10-bit challenge opened after 192 guesses in 43.8 s, about 4.4 guesses per second for the whole machine (each thread needs its own 256 MB).
 
 ## What is claimed, what is not
 
@@ -119,7 +129,7 @@ Claimed and measured by `sarmal attack` (numbers from one laptop, 2026-12-06):
 
 ### AArch64 check (2026-12-06)
 
-Measured on an Apple M1 running macOS 26.7.1 (build 25G309), with rustc 1.98.1 (`aarch64-apple-darwin`). `cargo build --release` passed; `cargo test --release --locked` passed 15 tests. `sarmal selftest` passed 18 checks (lock 1.05 s, open 0.45 s; 1,266-byte envelope for a 60-byte message).
+Measured on an Apple M1 running macOS 26.7.1 (build 25G309), with rustc 1.98.1 (`aarch64-apple-darwin`). `cargo build --release` passed; `cargo test --release --locked` passed the 15 tests that existed on that date. `sarmal selftest` passed 18 checks (lock 1.05 s, open 0.45 s; 1,266-byte envelope for a 60-byte message).
 
 | AArch64 attack measurement | Result |
 |---|---|
