@@ -89,3 +89,281 @@ pub fn solve(args: &[String]) -> Result<(), String> {
         None => Err(format!("not opened after {} guesses in {secs:.1} s", tried.load(Ordering::Relaxed))),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    /// A file in the temporary directory that is removed when the value is dropped.
+    struct Temp(PathBuf);
+    impl Temp {
+        fn new(name: &str) -> Temp {
+            Temp(std::env::temp_dir().join(format!("sarmal-test-{}-{name}", std::process::id())))
+        }
+        fn with(name: &str, contents: &str) -> Temp {
+            let t = Temp::new(name);
+            std::fs::write(&t.0, contents).unwrap();
+            t
+        }
+        fn path(&self) -> String {
+            self.0.to_str().unwrap().to_string()
+        }
+    }
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    fn file(format: &str, bits: &str, hint: &str, envelope: &str) -> String {
+        format!("{{\n  \"format\": \"{format}\",\n  \"bits\": {bits},\n  \"genome_hint\": \"{hint}\",\n  \"envelope\": \"{envelope}\"\n}}\n")
+    }
+    fn solve_file(name: &str, contents: &str) -> Result<(), String> {
+        let t = Temp::with(name, contents);
+        solve(&[t.path(), "2".into()])
+    }
+    /// Makes a challenge from `message` and returns the text of the file.
+    fn make_file(name: &str, bits: u32, message: &[u8]) -> String {
+        let (m, out) = (
+            Temp::new(&format!("{name}-message")),
+            Temp::new(&format!("{name}-out")),
+        );
+        std::fs::write(&m.0, message).unwrap();
+        make(&[bits.to_string(), m.path(), out.path()]).unwrap();
+        std::fs::read_to_string(&out.0).unwrap()
+    }
+
+    // ---- hidden bits: SPEC "the lowest `bits` bits ... (bit 0 of byte 0 first)" ----------------
+
+    #[test]
+    fn hide_zeroes_the_lowest_bits_first() {
+        let ones = [0xffu8; 32];
+        assert_eq!(hide(&ones, 0), ones);
+        assert_eq!(hide(&ones, 1)[0], 0xfe);
+        assert_eq!(hide(&ones, 3)[0], 0xf8);
+        let nine = hide(&ones, 9);
+        assert_eq!((nine[0], nine[1], nine[2]), (0x00, 0xfe, 0xff));
+        assert_eq!(hide(&ones, 255)[31], 0x80);
+        assert_eq!(hide(&ones, 256), [0u8; 32]);
+        assert_eq!(
+            hide(&ones, 1000),
+            [0u8; 32],
+            "more than 256 bits is all of them"
+        );
+    }
+
+    #[test]
+    fn fill_puts_the_guess_into_the_hidden_bits() {
+        let hint = hide(&[0xffu8; 32], 9);
+        assert_eq!(fill(&hint, 9, 0x1ff), [0xffu8; 32]);
+        let only_bit_8 = fill(&hint, 9, 0x100);
+        assert_eq!((only_bit_8[0], only_bit_8[1]), (0x00, 0xff));
+        assert_eq!(fill(&hint, 9, 0), hint);
+        assert_eq!(
+            fill(&hint, 9, !0x1ff),
+            hint,
+            "bits of the guess above `bits` are ignored"
+        );
+        assert_eq!(
+            fill(&[0u8; 32], 64, u64::MAX)[..9],
+            [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00]
+        );
+    }
+
+    /// For every number of hidden bits up to 64, exactly one guess gives the genome back, and it
+    /// is the genome's own low bits.
+    #[test]
+    fn fill_undoes_hide() {
+        let genome: [u8; 32] =
+            std::array::from_fn(|i| (i as u8).wrapping_mul(37).wrapping_add(0x5b));
+        let low = u64::from_le_bytes(genome[..8].try_into().unwrap());
+        for bits in 0..=64u32 {
+            let hint = hide(&genome, bits);
+            let guess = if bits == 64 {
+                low
+            } else {
+                low & ((1u64 << bits) - 1)
+            };
+            assert_eq!(fill(&hint, bits, guess), genome, "{bits} bits");
+            if bits > 0 {
+                assert_ne!(
+                    fill(&hint, bits, guess ^ 1),
+                    genome,
+                    "{bits} bits, wrong guess"
+                );
+            }
+        }
+    }
+
+    // ---- reading the file ----------------------------------------------------------------------
+
+    #[test]
+    fn field_reads_strings_and_numbers() {
+        let json = file(FORMAT, "12", "ab", "cd");
+        assert_eq!(field(&json, "format"), Some(FORMAT));
+        assert_eq!(field(&json, "bits"), Some("12"));
+        assert_eq!(field(&json, "genome_hint"), Some("ab"));
+        assert_eq!(field(&json, "envelope"), Some("cd"));
+        assert_eq!(field(&json, "missing"), None);
+        // on one line, in another order, and with the number last
+        let line = "{\"envelope\":\"cd\",\"format\":\"x\",\"bits\":7}";
+        assert_eq!(field(line, "envelope"), Some("cd"));
+        assert_eq!(field(line, "bits"), Some("7"));
+        assert_eq!(field("{\"bits\":   9 ,\"a\":1}", "bits"), Some("9"));
+        assert_eq!(field("{\"envelope\":\"\"}", "envelope"), Some(""));
+        assert_eq!(
+            field("{\"envelope\":\"abc", "envelope"),
+            None,
+            "a string that never ends"
+        );
+    }
+
+    /// Every damaged file is refused with a message, before any machine is built.
+    #[test]
+    fn solve_refuses_damaged_files() {
+        let hint = "00".repeat(32);
+        let stamped = hex::encode(stamp(vec![VERSION; HEADER + PAD + SEAL]));
+        let cases = [
+            (
+                "format",
+                file("sarmal-challenge-v0", "4", &hint, &stamped),
+                "not a sarmal-challenge-v1 file",
+            ),
+            (
+                "no-bits",
+                file(FORMAT, "\"four\"", &hint, &stamped),
+                "bits missing",
+            ),
+            (
+                "negative",
+                file(FORMAT, "-1", &hint, &stamped),
+                "bits missing",
+            ),
+            (
+                "short-hint",
+                file(FORMAT, "4", "00", &stamped),
+                "genome_hint must be 32 bytes of hex",
+            ),
+            (
+                "hint-not-hex",
+                file(FORMAT, "4", &"zz".repeat(32), &stamped),
+                "genome_hint must be 32 bytes of hex",
+            ),
+            (
+                "odd-hex",
+                file(FORMAT, "4", &hint, "abc"),
+                "envelope must be hex",
+            ),
+            (
+                "not-hex",
+                file(FORMAT, "4", &hint, "xyz!"),
+                "envelope must be hex",
+            ),
+            (
+                "too-many-bits",
+                file(FORMAT, "65", &hint, &stamped),
+                "65 hidden bits cannot be searched",
+            ),
+            (
+                "no-stamp",
+                file(
+                    FORMAT,
+                    "4",
+                    &hint,
+                    &"5a".repeat(HEADER + PAD + SEAL + STAMP),
+                ),
+                "stamp does not hold",
+            ),
+            (
+                "empty-envelope",
+                file(FORMAT, "4", &hint, ""),
+                "stamp does not hold",
+            ),
+            (
+                "not-json",
+                "hello".to_string(),
+                "not a sarmal-challenge-v1 file",
+            ),
+        ];
+        for (name, contents, expected) in cases {
+            let error = solve_file(name, &contents).expect_err(name);
+            assert!(error.contains(expected), "{name}: {error}");
+        }
+        assert!(solve(&[]).unwrap_err().starts_with("usage"));
+        assert!(solve(&[Temp::new("absent").path()])
+            .unwrap_err()
+            .starts_with("cannot read"));
+    }
+
+    /// A file whose envelope carries a valid stamp but is far too short must be answered with
+    /// "not opened", not with a crash.
+    #[test]
+    fn solve_survives_a_short_stamped_envelope() {
+        let short = hex::encode(stamp(vec![VERSION; 12]));
+        let error = solve_file("short", &file(FORMAT, "1", &"00".repeat(32), &short)).unwrap_err();
+        assert!(error.starts_with("not opened after 2 guesses"), "{error}");
+    }
+
+    // ---- making a challenge and opening it by search -------------------------------------------
+
+    #[test]
+    fn make_refuses_bad_arguments() {
+        let (m, out) = (Temp::with("args-message", "m"), Temp::new("args-out"));
+        for bits in ["0", "257", "four", "-3", ""] {
+            assert!(
+                make(&[bits.into(), m.path(), out.path()]).is_err(),
+                "bits {bits:?}"
+            );
+        }
+        assert!(
+            make(&["4".into(), Temp::new("absent-message").path(), out.path()])
+                .unwrap_err()
+                .starts_with("cannot read the message file")
+        );
+        assert!(make(&["4".into()]).unwrap_err().starts_with("usage"));
+        assert!(!out.0.exists(), "a refused call wrote a file");
+    }
+
+    /// SPEC "Challenge files": the format, the hidden bits set to zero, a stamped envelope, and
+    /// nothing of the message in the file.
+    #[test]
+    fn make_writes_the_file_the_spec_describes() {
+        let message = b"a challenge message that must not appear in the file";
+        let json = make_file("format", 12, message);
+        assert_eq!(field(&json, "format"), Some(FORMAT));
+        assert_eq!(field(&json, "bits"), Some("12"));
+        let hint: [u8; 32] = hex::decode(field(&json, "genome_hint").unwrap())
+            .unwrap()
+            .try_into()
+            .unwrap();
+        assert_eq!(
+            hide(&hint, 12),
+            hint,
+            "the 12 lowest bits of the hint are zero"
+        );
+        assert_eq!((hint[0], hint[1] & 0x0f), (0, 0));
+        let envelope = hex::decode(field(&json, "envelope").unwrap()).unwrap();
+        assert!(stamp_holds(&envelope));
+        assert_eq!(envelope.len(), HEADER + PAD + 16 + SEAL + STAMP);
+        assert!(
+            !json.contains(&hex::encode(message))
+                && !json.contains(std::str::from_utf8(message).unwrap())
+        );
+        assert_eq!(json.matches('{').count(), 1, "one flat object");
+    }
+
+    /// A 4-bit challenge is opened by search. With the hint changed in a bit that is not hidden,
+    /// none of the 16 guesses opens it.
+    #[test]
+    fn a_four_bit_challenge_is_opened_by_search() {
+        let json = make_file("four", 4, b"four hidden bits");
+        assert_eq!(solve_file("four-good", &json), Ok(()));
+
+        let hint = field(&json, "genome_hint").unwrap();
+        let mut other: [u8; 32] = hex::decode(hint).unwrap().try_into().unwrap();
+        other[31] ^= 0x80;
+        let error = solve_file("four-bad", &json.replace(hint, &hex::encode(other))).unwrap_err();
+        assert!(error.starts_with("not opened after 16 guesses"), "{error}");
+    }
+}
