@@ -25,5 +25,12 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "header_restamped"
+path = "fuzz_targets/header_restamped.rs"
+test = false
+doc = false
+bench = false
+
 [workspace]
 members = ["."]

@@ -1,0 +1,5 @@
+# Test vectors are compared byte for byte; keep LF on every platform.
+vectors.json text eol=lf
+# Shared by the Python cross-check and tests/crosscheck.rs.
+tools/crosscheck_vectors.json text eol=lf
+tools/crosscheck.py text eol=lf

@@ -284,6 +284,8 @@ pub fn lock(message: &[u8], card: &Card) -> Result<Vec<u8>, &'static str> {
 }
 /// Opens an envelope with given locks: seal first, then the rooms in reverse, then the padding.
 pub fn open_with(envelope: &[u8], k: &mut Locks) -> Result<Vec<u8>, &'static str> {
+    // Same minimum as genome_of: a short envelope (e.g. a stamped file read by `challenge solve`) must not underflow.
+    if envelope.len() < HEADER + PAD + SEAL + STAMP { return Err("format"); }
     let unstamped = &envelope[..envelope.len() - STAMP];
     let (sealed, s) = unstamped.split_at(unstamped.len() - SEAL);
     if !seal_holds(&k.seal, sealed, s) { return Err("seal"); }
