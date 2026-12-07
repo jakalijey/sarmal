@@ -1,0 +1,19 @@
+name: dependency-review
+
+# Pull requests from outside are welcome. This stops one that adds a dependency with a known
+# security advisory before it is merged.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: low
