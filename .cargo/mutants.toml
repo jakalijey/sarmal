@@ -1,0 +1,4 @@
+# Settings for cargo-mutants (https://mutants.rs), used by .github/workflows/mutants.yml.
+# Only the library is mutated; the tests need the release profile because they build RandomX machines.
+examine_globs = ["src/lib.rs"]
+additional_cargo_args = ["--release"]

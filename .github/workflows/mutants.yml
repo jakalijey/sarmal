@@ -1,0 +1,55 @@
+name: mutants
+
+# Mutation testing: cargo-mutants changes src/lib.rs one small piece at a time (a `>=` into a `<`,
+# a function body into a constant) and runs the tests. A change that no test notices is a "missed
+# mutant": a line the tests do not really check. The lists are kept as artifacts and shown in the
+# run summary. Missed mutants do not fail the run; they are a to-do list for new tests.
+# Once a week and on demand. Slow: every mutant rebuilds the crate and runs the whole test suite.
+on:
+  schedule:
+    - cron: "0 2 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: cargo-mutants
+        run: cargo install cargo-mutants --version 27.1.0 --locked
+      - name: The tests pass before anything is changed
+        run: cargo test --release --locked
+      - name: Mutants, shard ${{ matrix.shard }} of 8
+        run: |
+          code=0
+          cargo mutants --no-shuffle -vV --in-place --baseline=skip --timeout 600 \
+            --shard ${{ matrix.shard }}/8 || code=$?
+          {
+            echo "### Shard ${{ matrix.shard }} of 8"
+            for list in missed timeout; do
+              echo "**$list:** $(wc -l < mutants.out/$list.txt 2>/dev/null || echo "no list")"
+              echo '```'
+              cat mutants.out/$list.txt 2>/dev/null || true
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 0: every mutant caught. 2: some missed. 3: some timed out. Anything else is a real failure.
+          case "$code" in
+            0|2|3) echo "cargo mutants ended with code $code" ;;
+            *) exit "$code" ;;
+          esac
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutants-${{ matrix.shard }}-${{ github.run_id }}
+          path: mutants.out/
