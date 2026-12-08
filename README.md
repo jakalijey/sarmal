@@ -1,5 +1,7 @@
 # Sarmal
 
+English · [Türkçe](README.tr.md)
+
 *Sarmal* was designed by **jakalijey**. The name is Turkish for "helix". It is an **experimental** envelope cipher: a message is locked for one recipient, and the key that opens it is twisted together from three (optionally four) strands.
 
 **Status: unreviewed experiment.** Nobody except its authors has attacked it. Do not protect real secrets with it. We publish it so that it can be broken.
