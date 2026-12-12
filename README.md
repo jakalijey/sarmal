@@ -49,7 +49,7 @@ target/release/sarmal challenge solve <challenge.json>   # open a published chal
 
 ## Proofs
 
-[`proofs/`](proofs/README.md) holds machine-checked Lean 4 proofs about a model of three parts of the code: Room B opens what it locks whatever its round function is; padding gives every message shorter than 2^32 bytes back unchanged (longer ones are cut, see SPEC.md); and the six room orders are each in the order table once, picked with probabilities that differ from 1/6 by less than 2^-64. They are not security proofs: they say nothing about secrecy, the primitives, or whether the Rust code matches the model.
+[`proofs/`](proofs/README.md) holds machine-checked Lean 4 proofs about a model of three parts of the code: Room B opens what it locks whatever its round function is; padding gives every message shorter than 2^32 bytes back unchanged (the proof work found that messages of 4 GiB or more are silently truncated on open: a known defect, issue #41); and the six room orders are each in the order table once, picked with probabilities that differ from 1/6 by less than 2^-64. They are not security proofs: they say nothing about secrecy, the primitives, or whether the Rust code matches the model.
 
 ## What we know is open
 

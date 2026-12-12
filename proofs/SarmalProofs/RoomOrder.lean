@@ -70,14 +70,12 @@ picked with probability exactly `1/6 + 1/(3 * 2^64)` when the `u64` is uniform. 
 theorem order_deviation_low (r : Nat) (hr : r < 4) :
     6 * countBelow (fun x => x % 6 == r) (2 ^ 64) = 2 ^ 64 + 2 := by
   rw [order_count_low r hr]
-  first | decide | rfl
 
 /-- **Theorem 3b, the deviation from 1/6 for indices 4 and 5.** `6c + 4 = 2^64`: each of these
 two orders is picked with probability exactly `1/6 - 1/(3 * 2^63)` when the `u64` is uniform. -/
 theorem order_deviation_high (r : Nat) (hr1 : 4 ≤ r) (hr2 : r < 6) :
     6 * countBelow (fun x => x % 6 == r) (2 ^ 64) + 4 = 2 ^ 64 := by
   rw [order_count_high r hr1 hr2]
-  first | decide | rfl
 
 /-- The six counts add up to all 2^64 values. -/
 theorem order_counts_total :
