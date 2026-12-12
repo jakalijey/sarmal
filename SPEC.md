@@ -56,6 +56,7 @@ No key of the envelope can be derived from the genome without running the machin
 
 ```
 padded = LE32(length) || message || zero bytes up to a multiple of 64 (at least 64)
+         a message is at most 2^32 - 1 bytes long; locking refuses a longer one (`message-too-long`)
 body   = the three rooms applied to `padded` in the order given above
 ```
 
@@ -88,7 +89,7 @@ The length check on opening is looser: it accepts 1250 bytes or more (header + 6
 4. Build the machine, derive the keys, check the seal in constant time (`seal`).
 5. Undo the rooms in reverse order (`room-a` if the AES-GCM tag fails), then remove the padding (`padding`).
 
-The names in brackets are the errors the code returns at each step. Locking fails only with `pq-public-key`, when the card's ML-KEM key is not a valid 1184-byte key.
+The names in brackets are the errors the code returns at each step. Locking fails only with `message-too-long`, when the message is longer than 2^32 − 1 bytes (the most the length field holds), or with `pq-public-key`, when the card's ML-KEM key is not a valid 1184-byte key.
 
 ## Lifetime, one-time envelopes
 
