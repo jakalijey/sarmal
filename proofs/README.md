@@ -70,8 +70,8 @@ on open.** Nothing in `pad`, `lock_with`, `lock` or `sarmal challenge make` refu
 2^32 bytes or more. For such a message the length field wraps around, and an envelope locked
 and then opened returns a shorter message without any error: the seal covers the body, so it
 holds. The theorem therefore has the same limit as the code, and `unpad_pad_ne_of_ge` shows the
-limit cannot be dropped. Reported as issue #41; the fix (locking refuses such messages) is a
-separate pull request. Once it is merged the theorem stays as it is: the limit is then enforced
+limit cannot be dropped. Reported as issue #41; the fix (locking refuses such messages) is pull
+request #42. Once it is merged the theorem stays as it is: the limit is then enforced
 by `lock_with` instead of latent.
 
 **Assumed.** Nothing; a byte is `BitVec 8`.
