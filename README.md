@@ -47,6 +47,10 @@ target/release/sarmal challenge solve <challenge.json>   # open a published chal
 - **On GitHub:** the [experiments](../../actions/workflows/experiments.yml) workflow makes a small challenge envelope every week, opens it by search and keeps the files as an artifact. The [attack](../../actions/workflows/attack.yml) workflow runs our attacks every week. Each run's log is public.
 - **Your own attack:** a challenge file holds an envelope and its genome with the lowest bits hidden (see SPEC.md, "Challenge files"). Opening one without searching all hidden values is a break; tell us how.
 
+## Proofs
+
+[`proofs/`](proofs/README.md) holds machine-checked Lean 4 proofs about a model of three parts of the code: Room B opens what it locks whatever its round function is; padding gives every message shorter than 2^32 bytes back unchanged (the code refuses longer ones: `lock_with` returns `message-too-long`, since #42 fixed issue #41); and the six room orders are each in the order table once, picked with probabilities that differ from 1/6 by less than 2^-64. They are not security proofs: they say nothing about secrecy, the primitives, or whether the Rust code matches the model.
+
 ## What we know is open
 
 1. **Only the authors have attacked it.** Passing our own attacks means we found no hole, not that there is none.

@@ -1,0 +1,5 @@
+name = "sarmal_proofs"
+defaultTargets = ["SarmalProofs"]
+
+[[lean_lib]]
+name = "SarmalProofs"
