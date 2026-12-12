@@ -98,3 +98,21 @@ fn unpad_refuses_a_length_larger_than_what_follows() {
         }
     }
 }
+
+/// Issue #41: the length field is 4 bytes, so a message of 2^32 bytes or more would come back
+/// truncated. Locking refuses it. Checked on the length alone: a real 4 GiB message is too much
+/// memory for a test.
+#[test]
+fn the_longest_message_fits_the_length_field_and_no_longer_one_does() {
+    assert_eq!(MAX_MESSAGE, (1u64 << 32) - 1);
+    assert!(message_fits(0));
+    assert!(message_fits(PAD));
+    assert!(message_fits(MAX_MESSAGE as usize));
+    #[cfg(target_pointer_width = "64")]
+    {
+        assert!(!message_fits(MAX_MESSAGE as usize + 1));
+        assert!(!message_fits(usize::MAX));
+    }
+    let m = vec![7u8; 61];
+    assert_eq!(unpad(pad(&m)), Ok(m), "a short message still round-trips");
+}

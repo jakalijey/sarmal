@@ -32,6 +32,11 @@ pub const STAMP: usize = 8;
 pub const STAMP_BITS: u32 = 23;
 /// Messages are padded to a multiple of this many bytes.
 pub const PAD: usize = 64;
+/// The longest message, in bytes: the padding writes the length in 4 bytes. Locking refuses a longer one.
+pub const MAX_MESSAGE: u64 = u32::MAX as u64;
+
+/// Whether a message of `len` bytes can be locked (its length fits the 4-byte length field).
+pub fn message_fits(len: usize) -> bool { len as u64 <= MAX_MESSAGE }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Room { A, B, C }
@@ -232,7 +237,9 @@ pub fn stamp(mut envelope: Vec<u8>) -> Vec<u8> {
     envelope.extend(n.to_le_bytes());
     envelope
 }
+/// Panics if the message does not fit the length field (`message_fits`): it would otherwise come back truncated.
 pub fn pad(message: &[u8]) -> Vec<u8> {
+    assert!(message_fits(message.len()), "message longer than MAX_MESSAGE bytes");
     let mut v = (message.len() as u32).to_le_bytes().to_vec();
     v.extend(message);
     v.resize(v.len().div_ceil(PAD).max(1) * PAD, 0);
@@ -262,6 +269,7 @@ fn room_open(room: Room, k: &mut Locks, mut v: Vec<u8>) -> Result<Vec<u8>, &'sta
 /// Deterministic locking for tests and test vectors: the sender's ephemeral secret, the salt and the ML-KEM
 /// randomness are given. They must be fresh and uniformly random in real use. Returns the envelope and its genome.
 pub fn lock_with(message: &[u8], card: &Card, ephemeral: &StaticSecret, salt: [u8; 16], pq_random: [u8; 32]) -> Result<(Vec<u8>, [u8; 32]), &'static str> {
+    if !message_fits(message.len()) { return Err("message-too-long"); }
     if card.epoch_pq.len() != PQ_PUBLIC { return Err("pq-public-key"); }
     let eph_pub = PublicKey::from(ephemeral);
     let (s1, s2) = (ephemeral.diffie_hellman(&card.long_term), ephemeral.diffie_hellman(&card.epoch_key));
@@ -278,7 +286,8 @@ pub fn lock_with(message: &[u8], card: &Card, ephemeral: &StaticSecret, salt: [u
     e.extend(s);
     Ok((stamp(e), g))
 }
-/// Locks a message for the owner of `card` with fresh randomness. Fails only if the card's ML-KEM key is invalid.
+/// Locks a message for the owner of `card` with fresh randomness. Fails only if the message is longer than
+/// `MAX_MESSAGE` bytes or the card's ML-KEM key is invalid.
 pub fn lock(message: &[u8], card: &Card) -> Result<Vec<u8>, &'static str> {
     lock_with(message, card, &StaticSecret::from(random32()), random32()[..16].try_into().unwrap(), random32()).map(|(e, _)| e)
 }
