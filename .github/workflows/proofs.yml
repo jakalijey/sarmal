@@ -1,0 +1,60 @@
+name: proofs
+
+# Machine-checked Lean 4 proofs of three structural properties of Sarmal (see proofs/README.md).
+# The run fails if a proof does not check, if `sorry`, `admit`, `axiom` or `native_decide` appears
+# in a proof file, or if a main theorem rests on any axiom beyond the three standard ones of Lean.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "proofs/**"
+      - "src/lib.rs"
+      - ".github/workflows/proofs.yml"
+  pull_request:
+    paths:
+      - "proofs/**"
+      - "src/lib.rs"
+      - ".github/workflows/proofs.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: No sorry, admit, axiom or native_decide in the proof files
+        run: |
+          if grep -rnwE 'sorry|admit|axiom|native_decide' --include='*.lean' --exclude-dir=.lake proofs/; then
+            echo "::error::a proof file contains sorry, admit, axiom or native_decide"
+            exit 1
+          fi
+      - name: Lean (elan, toolchain pinned in proofs/lean-toolchain)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build the proofs
+        working-directory: proofs
+        run: lake build
+      - name: Each main theorem rests only on the standard axioms
+        working-directory: proofs
+        run: |
+          lake env lean Check.lean | tee axioms.txt
+          python3 - <<'PY'
+          import re, sys
+          text = open("axioms.txt").read()
+          expected = len(re.findall(r"^#print axioms ", open("Check.lean").read(), re.M))
+          found = re.findall(r"'([^']+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", text, re.S)
+          allowed = {"propext", "Classical.choice", "Quot.sound"}
+          bad = [(name, ax) for name, ax in found if set(a.strip() for a in ax.split(",") if a.strip()) - allowed]
+          if len(found) != expected or bad or "sorryAx" in text:
+              print(f"expected {expected} theorems, found {len(found)}; outside the standard axioms: {bad}")
+              sys.exit(1)
+          print(f"{len(found)} theorems, standard axioms only")
+          PY

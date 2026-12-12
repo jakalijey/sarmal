@@ -87,7 +87,9 @@ fn selftest() -> ! {
     t.check("introduction: two strangers build the same strand through two acquaintances and the envelope opens; one introducer alone does not know the strand", a_strand == c_strand && cc.with_hand_strand(c_strand).open(&eac).is_ok() && lone);
     let mut seen = [0u32; 6];
     for i in 0..600u32 { let mut g = [0u8; 32]; g[..4].copy_from_slice(&i.to_le_bytes()); let o = u64::from_le_bytes(derive(&derive(&g, "test"), "order")[..8].try_into().unwrap()); seen[(o % 6) as usize] += 1; }
-    t.check(&format!("the six room orders are evenly used: {:?} in 600 trials", seen), seen.iter().all(|&n| n > 60 && n < 140));
+    // Not exactly even: 2^64 is not a multiple of 6, so orders 0-3 each have one u64 more than orders 4-5
+    // (proved in proofs/SarmalProofs/RoomOrder.lean). The difference from 1/6 is below 2^-64, far too small to see here.
+    t.check(&format!("the six room orders each come up about 1/6 of the time: {:?} in 600 trials", seen), seen.iter().all(|&n| n > 60 && n < 140));
     {
         let (mut c2, msg) = (Cell::new(), b"challenge round trip".to_vec());
         let card2 = c2.open_epoch(1, random32(), None);

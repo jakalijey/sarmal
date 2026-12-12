@@ -61,6 +61,8 @@ body   = the three rooms applied to `padded` in the order given above
 
 On opening, the code reads `LE32(length)` and returns that many bytes; it fails (`padding`) only if the length does not fit in what follows. It does not check that the padding bytes are zero: a change to them is caught by the seal, not by the padding rule. **Open point:** whether the padding bytes should be checked.
 
+The length field is the message length modulo 2^32 (`len as u32`), and nothing refuses a longer message. A message of 2^32 bytes (4 GiB) or more is therefore opened as a shorter one, without an error: a message of exactly 2^32 bytes comes back empty (proved in `proofs/`, theorem `unpad_pad_ne_of_ge`). **Open point:** refusing messages of 2^32 bytes or more when locking.
+
 - **Room A:** AES-256-GCM with `key_a`, `nonce_a`, no associated data. Output is ciphertext followed by the 16-byte tag.
 - **Room B:** a 4-round Feistel network over the whole input of `n` bytes, split into `L` (first `n/2` bytes, rounded down) and `R`. For round `r` = 0..3, written as one byte: if `r` is even, `L ^= SHAKE256("sarmal-v2|room-b" || key_b || r || R)` truncated to `|L|`; if odd, `R ^= SHAKE256("sarmal-v2|room-b" || key_b || r || L)` truncated to `|R|`. The inverse runs the rounds 3..0.
 - **Room C:** XOR with a stream whose 32-byte block `i` is `machine.hash("sarmal-v2|room-c" || LE64(i))`.
@@ -111,6 +113,10 @@ A challenge is an envelope published together with its genome, the lowest `bits`
 ```
 
 `sarmal challenge make <bits> <message-file> <out.json>` writes one (the message is read from a file and never printed); `sarmal challenge solve <file> [threads]` searches up to 64 hidden bits. `make` refuses `bits` outside 1 to 256; `solve` also accepts a file with `"bits": 0` and tries the hint as it stands (**open point:** whether it should refuse it). Measured on one laptop with 16 threads: a 10-bit challenge opened after 192 guesses in 43.8 s, about 4.4 guesses per second for the whole machine (each thread needs its own 256 MB).
+
+## Machine-checked proofs
+
+[`proofs/`](proofs/README.md) holds Lean 4 proofs, checked in CI, about a hand-written model of three parts of `src/lib.rs`: Room B opens what it locks for any round function (the proof does not use SHAKE256); `unpad(pad(m)) = m` for every message shorter than 2^32 bytes, and exactly which inputs `unpad` refuses; and the room order table holds each of the six orders once, with indices 0 to 3 each taken by 3,074,457,345,618,258,603 of the 2^64 values of the `u64` and indices 4 and 5 by one fewer, so the orders are not exactly equally likely (the difference from 1/6 is below 2^-64). They say nothing about confidentiality or integrity, nothing about AES-256-GCM, SHAKE256 or RandomX, and they do not prove that the Rust code matches the model; `tests/model.rs` compares the two on concrete inputs.
 
 ## What is claimed, what is not
 
