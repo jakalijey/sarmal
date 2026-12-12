@@ -62,7 +62,7 @@ body   = the three rooms applied to `padded` in the order given above
 
 On opening, the code reads `LE32(length)` and returns that many bytes; it fails (`padding`) only if the length does not fit in what follows. It does not check that the padding bytes are zero: a change to them is caught by the seal, not by the padding rule. **Open point:** whether the padding bytes should be checked.
 
-**Known defect (issue #41):** messages of 4 GiB or more are silently truncated on open. The length field is the message length modulo 2^32 (`len as u32`), and nothing refuses a longer message, so a message of 2^32 bytes or more is opened as a shorter one without an error; a message of exactly 2^32 bytes comes back empty (proved in `proofs/`, theorem `unpad_pad_ne_of_ge`). Messages shorter than 2^32 bytes are not affected.
+The length field holds the message length modulo 2^32 (`len as u32`), so a message of 2^32 bytes or more would come back shorter on open (proved in `proofs/`, theorem `unpad_pad_ne_of_ge`). That is why locking refuses such a message with `message-too-long` (issue #41, fixed by #42).
 
 - **Room A:** AES-256-GCM with `key_a`, `nonce_a`, no associated data. Output is ciphertext followed by the 16-byte tag.
 - **Room B:** a 4-round Feistel network over the whole input of `n` bytes, split into `L` (first `n/2` bytes, rounded down) and `R`. For round `r` = 0..3, written as one byte: if `r` is even, `L ^= SHAKE256("sarmal-v2|room-b" || key_b || r || R)` truncated to `|L|`; if odd, `R ^= SHAKE256("sarmal-v2|room-b" || key_b || r || L)` truncated to `|R|`. The inverse runs the rounds 3..0.

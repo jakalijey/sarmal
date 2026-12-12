@@ -5,6 +5,7 @@ A model of `pad` and `unpad` in `src/lib.rs`:
 
 ```text
 pub fn pad(message: &[u8]) -> Vec<u8> {
+    assert!(message_fits(message.len()), "message longer than MAX_MESSAGE bytes");
     let mut v = (message.len() as u32).to_le_bytes().to_vec();
     v.extend(message);
     v.resize(v.len().div_ceil(PAD).max(1) * PAD, 0);
@@ -19,8 +20,10 @@ pub fn unpad(v: Vec<u8>) -> Result<Vec<u8>, &'static str> {
 ```
 
 `PAD` is 64. The length field is 4 bytes, little-endian. `message.len() as u32` keeps the length
-modulo 2^32 = 4294967296: nothing in `pad` or in its callers refuses a longer message. The model
-keeps that cast, so the theorems below say what happens on both sides of the limit.
+modulo 2^32 = 4294967296. The code refuses a message of 2^32 bytes or more: `lock_with` returns
+`message-too-long` and `pad` asserts `message_fits`. The model leaves that check out and keeps
+only the cast, so the theorems below say why the limit is needed: below it the message comes
+back, at or above it the cast alone would cut it.
 `Err("padding")` is modelled as `none`.
 -/
 
@@ -145,8 +148,9 @@ theorem unpad_pad_of_lt (m : List Byte) (h : m.length < 4294967296) :
     unpad (pad m) = some m := by
   rw [unpad_pad, Nat.mod_eq_of_lt h, take_all _ _ (Nat.le_refl _)]
 
-/-- **Theorem 2, the limit.** Every message of 2^32 bytes or more does NOT come back unchanged:
-`pad` writes its length modulo 2^32 and `unpad` returns a shorter message. -/
+/-- **Theorem 2, the limit.** Without the length check, no message of 2^32 bytes or more would
+come back unchanged: the cast keeps its length modulo 2^32 and `unpad` returns a shorter
+message. The code refuses such messages before padding them. -/
 theorem unpad_pad_ne_of_ge (m : List Byte) (h : 4294967296 ≤ m.length) :
     unpad (pad m) ≠ some m := by
   rw [unpad_pad]

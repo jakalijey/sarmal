@@ -32,8 +32,8 @@ The Lean version is pinned in `lean-toolchain`. There are no dependencies (no Ma
 `roomB F key (roomB F key v false) true = v`. Also `roomB_length`: Room B keeps the length of
 its input.
 
-**Models** `room_b` (lines 189-198) and `xor` (line 185), as used by `room_lock` and `room_open`
-for Room B (lines 250 and 257). The model keeps the code's structure: four rounds, split point
+**Models** `room_b` (lines 194-203) and `xor` (line 190), as used by `room_lock` and `room_open`
+for Room B (lines 257 and 264). The model keeps the code's structure: four rounds, split point
 `len / 2` computed once before the loop, even rounds XOR into the left part a function of the
 right part, odd rounds the other way, the inverse runs the rounds 3, 2, 1, 0, and `xor` stops at
 the shorter of its two inputs.
@@ -61,18 +61,17 @@ key fails to open; that the Rust code matches the model.
   otherwise it returns the `field` bytes after the length field. The bytes after the message
   are not checked (they need not be zero), as SPEC.md already says.
 
-**Models** `pad` (lines 235-240) and `unpad` (lines 241-246): a 4-byte little-endian length
+**Models** `pad` (lines 240-247) and `unpad` (lines 248-253): a 4-byte little-endian length
 field, the message, zero bytes up to a multiple of `PAD` = 64 (at least 64), and the cast
-`message.len() as u32`, which keeps the length modulo 2^32.
+`message.len() as u32`, which keeps the length modulo 2^32. The model leaves out the
+`message_fits` check at the start of `pad`.
 
-**A known defect, found by this proof work: messages of 4 GiB or more are silently truncated
-on open.** Nothing in `pad`, `lock_with`, `lock` or `sarmal challenge make` refuses a message of
-2^32 bytes or more. For such a message the length field wraps around, and an envelope locked
-and then opened returns a shorter message without any error: the seal covers the body, so it
-holds. The theorem therefore has the same limit as the code, and `unpad_pad_ne_of_ge` shows the
-limit cannot be dropped. Reported as issue #41; the fix (locking refuses such messages) is pull
-request #42. Once it is merged the theorem stays as it is: the limit is then enforced
-by `lock_with` instead of latent.
+**The limit is enforced.** The proof work found that messages of 4 GiB or more used to come
+back truncated on open, without an error (issue #41). Since #42 the code refuses them:
+`lock_with` (and so `lock` and `sarmal challenge make`) returns `message-too-long` for a message
+longer than `MAX_MESSAGE` = 2^32 − 1 bytes, and `pad` asserts the same limit. The theorem keeps
+the bound `|m| < 2^32`, which is now exactly the set of messages the code accepts, and
+`unpad_pad_ne_of_ge` shows the bound cannot be dropped.
 
 **Assumed.** Nothing; a byte is `BitVec 8`.
 
@@ -97,8 +96,8 @@ message then goes through.
   `1/6 + 1/(3 * 2^64)` and each of the last two with `1/6 - 1/(3 * 2^63)`. The six orders are
   **not** exactly equally likely; the difference from 1/6 is below 2^-64.
 
-**Models** `Room` and `ORDERS` (lines 37-38) and the order index in `Locks::from_genome`
-(lines 171-172): `ORDERS[(u64::from_le_bytes(derive(&master, "order")[..8]) % 6) as usize]`.
+**Models** `Room` and `ORDERS` (lines 42-43) and the order index in `Locks::from_genome`
+(lines 176-177): `ORDERS[(u64::from_le_bytes(derive(&master, "order")[..8]) % 6) as usize]`.
 
 **Assumed.** For the probabilities only: that the 8 bytes of `derive(&master, "order")` are a
 uniformly random `u64`. That is an assumption about HKDF-SHA256 and RandomX and is not proved.
